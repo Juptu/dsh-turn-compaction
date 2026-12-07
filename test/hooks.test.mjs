@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHook } from '../hooks.mjs';
+
+const options = { enabled: true, models: ['allowed'], summaryBaseUrl: 'https://summary.example/v1', summaryModel: 'summary-model', apiKeyEnv: 'TEST_SUMMARY_KEY', directSummaryEndpoint: true, gatewayTimeoutMs: 30000 };
+const context = (extra = {}) => ({ protocol: 'chat', path: '/v1/chat/completions', model: 'allowed', session: 's1', agent: 'agent', key: { id: 'key1' }, options: { ...options }, signal: new AbortController().signal, ...extra });
+function body(n = 95) {
+  const messages = [{ role: 'system', content: 'keep system' }, { role: 'developer', content: 'keep developer' }];
+  for (let i = 1; i <= n; i++) messages.push({ role: 'user', content: `question ${i}` }, { role: 'assistant', content: `answer ${i}` });
+  messages.push({ role: 'user', content: 'latest task' });
+  return { model: 'allowed', stream: true, tools: [{ type: 'function', function: { name: 'future_tool' } }], messages };
+}
+const good = () => new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Decisions and current task.' }, finish_reason: 'stop' }] }), { headers: { 'content-type': 'application/json' } });
+function setup(fetch = async () => good(), extra = {}) { return createHook({ fetch, env: { TEST_SUMMARY_KEY: 'fake-secret' }, ...extra }); }
+
+test('95 replies become a user summary and 12 replies without mutating input or tools', async () => {
+  let sent;
+  const hook = setup(async (url, init) => { sent = { url, init, body: JSON.parse(init.body) }; return good(); });
+  const input = body(), before = structuredClone(input);
+  const out = await hook(input, context());
+  assert.deepEqual(input, before);
+  assert.equal(out.messages.filter(m => m.role === 'assistant').length, 12);
+  assert.deepEqual(out.messages.slice(0, 2), before.messages.slice(0, 2));
+  assert.equal(out.messages[2].role, 'user');
+  assert.match(out.messages[2].content, /Decisions and current task/);
+  assert.deepEqual(out.messages.slice(3), before.messages.slice(168));
+  assert.deepEqual(out.tools, before.tools); assert.equal(out.stream, true); assert.equal(out.model, 'allowed');
+  assert.equal(sent.url, 'https://summary.example/v1/chat/completions');
+  assert.equal(sent.body.model, 'summary-model'); assert.equal(sent.body.stream, false);
+  assert.equal(sent.body.tools, undefined); assert.equal(sent.init.redirect, 'error');
+  assert.ok(sent.init.signal); assert.match(sent.body.messages[1].content, /answer 83/);
+  assert.doesNotMatch(sent.body.messages[1].content, /answer 84|latest task|fake-secret/);
+});
+
+test('94, disabled, missing required fields, disallowed model and unsupported protocol are no-ops', async () => {
+  let calls = 0; const hook = setup(async () => { calls++; return good(); });
+  assert.equal(await hook(body(94), context()), undefined);
+  for (const patch of [{ enabled: false }, { models: [] }, { apiKeyEnv: '' }, { summaryModel: '' }, { directSummaryEndpoint: false }, { gatewayTimeoutMs: 1000 }, { summaryBaseUrl: '' }]) {
+    assert.equal(await hook(body(), context({ options: { ...options, ...patch } })), undefined);
+  }
+  for (const patch of [{ options: undefined }, { model: 'other' }, { protocol: 'responses' }, { path: '/v1/responses' }]) assert.equal(await hook(body(), context(patch)), undefined);
+  assert.equal(calls, 0);
+});
+
+test('tool, function, multimodal, incremental, unknown shapes and mid-history instructions pass through', async () => {
+  let calls = 0; const hook = setup(async () => { calls++; return good(); });
+  for (const message of [
+    { role: 'tool', content: 'result', tool_call_id: 't' },
+    { role: 'assistant', content: '', tool_calls: [] },
+    { role: 'assistant', content: '', function_call: {} },
+    { role: 'user', content: [{ type: 'text', text: 'multi' }] },
+    { role: 'assistant', content: 'hidden', reasoning_content: 'opaque' },
+    { role: 'user', content: 'named', name: 'named' },
+    { role: 'system', content: 'new instruction' },
+  ]) {
+    const b = body(); b.messages.splice(20, 0, message); const before = structuredClone(b);
+    assert.equal(await hook(b, context()), undefined); assert.deepEqual(b, before);
+  }
+  const b = body(); b.previous_response_id = 'resp_1'; assert.equal(await hook(b, context()), undefined);
+  assert.equal(calls, 0);
+});
+
+test('unsafe endpoints and missing key never send history', async () => {
+  let calls = 0; const hook = setup(async () => { calls++; return good(); });
+  for (const url of ['http://summary.example/v1', 'https://localhost/v1', 'https://127.0.0.1/v1', 'https://[::1]/v1', 'https://10.2.3.4/v1', 'https://192.168.1.1/v1', 'https://169.254.169.254/v1', 'https://fixture-user@summary.example/v1', 'https://summary.example/v1?key=x', 'https://foo.local/v1']) {
+    assert.equal(await hook(body(), context({ options: { ...options, summaryBaseUrl: url } })), undefined, url);
+  }
+  assert.equal(await setup(async () => { calls++; return good(); }, { env: {} })(body(), context()), undefined);
+  assert.equal(calls, 0);
+});
+
+test('errors, malformed/truncated/oversize summaries and pre-abort preserve the request', async () => {
+  for (const fetch of [async () => { throw Error('network'); }, async () => new Response('oops', { status: 500 }), async () => new Response('bad json'), async () => new Response(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] })), async () => new Response(JSON.stringify({ choices: [{ message: { content: 'truncated' }, finish_reason: 'length' }] })), async () => new Response('x'.repeat(70000))]) {
+    const b = body(), before = structuredClone(b); assert.equal(await setup(fetch)(b, context()), undefined); assert.deepEqual(b, before);
+  }
+  let calls = 0; const ac = new AbortController(); ac.abort();
+  assert.equal(await setup(async () => { calls++; return good(); })(body(), context({ signal: ac.signal })), undefined); assert.equal(calls, 0);
+});
+
+test('session cache reuses a stable prefix on growing history but never edited prefixes, keys or sessions', async () => {
+  let calls = 0; const hook = setup(async () => { calls++; return good(); });
+  await hook(body(), context());
+  const out = await hook(body(96), context());
+  assert.equal(out.messages.filter(m => m.role === 'assistant').length, 13); assert.equal(calls, 1);
+  const edited = body(96); edited.messages[2].content = 'edited question'; await hook(edited, context()); assert.equal(calls, 2);
+  await hook(body(), context({ session: 's2' })); assert.equal(calls, 3);
+  await hook(body(), context({ key: { id: 'key2' } })); assert.equal(calls, 4);
+  await hook(body(), context({ options: { ...options, summaryModel: 'different' } })); assert.equal(calls, 5);
+});
+
+test('without session no persistent cache; TTL expires; bounded cache evicts old sessions', async () => {
+  let calls = 0, now = 0; const hook = setup(async () => { calls++; return good(); }, { now: () => now, ttlMs: 10, maxEntries: 2 });
+  await hook(body(), context({ session: '' })); await hook(body(), context({ session: '' })); assert.equal(calls, 2);
+  await hook(body(), context()); now = 11; await hook(body(), context()); assert.equal(calls, 4);
+  await hook(body(), context({ session: 's2' })); await hook(body(), context({ session: 's3' })); await hook(body(), context()); assert.equal(calls, 7);
+});
+
+test('parallel same-prefix calls share work but aborting one caller leaves another intact', async () => {
+  let calls = 0, release; const gate = new Promise(r => { release = r; });
+  const hook = setup(async () => { calls++; await gate; return good(); });
+  const ac = new AbortController();
+  const first = hook(body(), context({ signal: ac.signal }));
+  const second = hook(body(), context());
+  await new Promise(r => setImmediate(r)); ac.abort(); release();
+  assert.equal(await first, undefined); assert.ok(await second); assert.equal(calls, 1);
+});
+
+test('internal deadline aborts stalled fetch; failures do not poison cache', async () => {
+  let calls = 0; const hook = setup(async (_url, { signal }) => { calls++; if (calls === 1) return new Promise((_r, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); }); return good(); }, { timeoutMs: 15 });
+  assert.equal(await hook(body(), context()), undefined);
+  assert.ok(await hook(body(), context())); assert.equal(calls, 2);
+});
+
+test('cached prefix can roll forward with another model summary, bounded source only', async () => {
+  const sources = []; const hook = setup(async (_url, init) => { sources.push(JSON.parse(init.body).messages[1].content); return good(); });
+  await hook(body(), context()); const out = await hook(body(178), context());
+  assert.equal(out.messages.filter(m => m.role === 'assistant').length, 12); assert.equal(sources.length, 2);
+  assert.match(sources[1], /Decisions and current task/); assert.match(sources[1], /answer 166/); assert.doesNotMatch(sources[1], /answer 1"|answer 167/);
+});
+
+test('oversized uncached histories fail open without unbounded summary input', async () => {
+  let calls = 0; const hook = setup(async () => { calls++; return good(); });
+  assert.equal(await hook(body(250), context()), undefined);
+  const b = body(); b.messages[2].content = 'x'.repeat(270000);
+  assert.equal(await hook(b, context()), undefined); assert.equal(calls, 0);
+});

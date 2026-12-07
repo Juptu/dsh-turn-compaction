@@ -1,0 +1,24 @@
+# A dedicated backend, isolated from all existing Host and preset compaction.
+# Existing token-pressure policies and their configuration remain untouched.
+- insert:
+    - id: local-turn-compaction-group
+      name: cordis:group
+      group: true
+      isolate:
+        compaction: true
+      config:
+        - id: local-turn-compaction-basic
+          name: '@deepseek-ai/dsh-compaction-basic'
+          config:
+            auto: false
+            maxTokens: 16384
+        - id: local-turn-compaction
+          name: '@juptu/dsh-turn-compaction'
+          config:
+            maxAssistantMessages: 95
+            retainAssistantMessages: 12
+            routes:
+              - provider: magpie
+                model: imported-3/gpt-6.1-sol
+              - provider: xing
+                model: gpt-6.1-sol

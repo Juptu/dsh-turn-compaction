@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.1.0 — 公开实验版
+
+### 新增
+
+- 双宿主分离：根包 `magpie-turn-compaction` 提供 Magpie 请求 Hook；独立 `@juptu/dsh-turn-compaction` 子包提供 DSH 原生压缩。
+- Magpie 默认关闭；显式模型白名单与直接外部 HTTPS 摘要服务配置，环境变量提供密钥，内部 25 秒截止与取消信号配合，失败原请求透传。
+- Magpie 首版仅支持完整、纯字符串 Chat 历史；含工具/函数调用的历史、多模态和未知消息结构整请求透传；顶层工具声明保留不改。会话隔离的有界 TTL 内存缓存，不写回客户端历史。
+- 保留 DSH 95/12 默认策略、官方 compaction 持久化和工具配对保护、明确轮数错误每步最多一次恢复，以及原有 token 压力压缩。
+- 保留 DSH policy 与实际 runtime 验证；runtime 使用 `DSH_NODE_EXECUTABLE` / `DSH_INSTALL_DIR`，不含开发机器路径。
+- Node.js 22/24 公开测试 CI、中文双宿主安装及隐私/费用/有损风险说明、MIT 许可证。
+
+### 发布边界
+
+- npm 尚未发布；GitHub `magpie-plugin` topic 为非官方发现，不代表官方推荐收录。
+- 不保证解除星驰或其他上游按服务端计数的轮数限制；不保证摘要无损。
+- 不自动修改现有 DSH 安装、取得登录密钥或进行公开发布。

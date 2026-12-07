@@ -1,0 +1,98 @@
+const DEFAULT_ROUTES = [
+  { provider: 'magpie', model: 'imported-3/gpt-6.1-sol' },
+  { provider: 'xing', model: 'gpt-6.1-sol' },
+];
+
+export function resolveConfig(input = {}) {
+  for (const key of Object.keys(input)) {
+    if (!['maxAssistantMessages', 'retainAssistantMessages', 'routes'].includes(key)) throw new TypeError(`unknown configuration field: ${key}`);
+  }
+  const maxAssistantMessages = input.maxAssistantMessages ?? 95;
+  const retainAssistantMessages = input.retainAssistantMessages ?? 12;
+  for (const n of [maxAssistantMessages, retainAssistantMessages]) {
+    if (!Number.isSafeInteger(n) || n < 1) throw new TypeError('message budgets must be positive safe integers');
+  }
+  if (retainAssistantMessages >= maxAssistantMessages) throw new TypeError('retainAssistantMessages must be below maxAssistantMessages');
+  const routes = input.routes ?? DEFAULT_ROUTES;
+  if (!Array.isArray(routes) || routes.some(r => !r || typeof r.provider !== 'string' || !r.provider || typeof r.model !== 'string' || !r.model)) throw new TypeError('routes must contain provider/model pairs');
+  return { maxAssistantMessages, retainAssistantMessages, routes: routes.map(r => ({ ...r })) };
+}
+
+// Framework-driven, JSON-only projection: no history polling or custom log events.
+export function foldNodes(nodes, event) {
+  if (event.surfaceOp === undefined) return nodes;
+  const node = { seq: event.seq, kind: event.type };
+  if (event.surfaceOp === 'append') return [...nodes, node];
+  const start = nodes.findIndex(n => n.seq === event.surfaceOp.startSeq);
+  const end = nodes.findIndex(n => n.seq === event.surfaceOp.endSeq);
+  if (start < 0 || end < start) throw new Error('turn compaction: invalid surface replacement');
+  return [...nodes.slice(0, start), node, ...nodes.slice(end + 1)];
+}
+
+export function selectRange(nodes, retain, balancedBefore, balancedAfter) {
+  const assistants = nodes.flatMap((n, i) => n.kind === 'assistant/message' ? [i] : []);
+  if (assistants.length <= retain) return null;
+  const first = nodes[0]?.kind === 'system/message' ? 1 : 0;
+  let keep = assistants[assistants.length - retain];
+  // Include the user/tool context preceding the first retained assistant.
+  while (keep > first && nodes[keep - 1].kind !== 'assistant/message' && nodes[keep - 1].kind !== 'tool/result') keep--;
+  while (keep > first && (!balancedBefore(nodes[keep].seq) || !balancedAfter(nodes[keep - 1].seq))) keep--;
+  // A summary request must itself remain below the upstream 100-ish reply cap.
+  const cap = assistants[96];
+  if (cap !== undefined && keep > cap) {
+    keep = cap;
+    while (keep > first && (!balancedBefore(nodes[keep].seq) || !balancedAfter(nodes[keep - 1].seq))) keep--;
+  }
+  if (keep <= first || !balancedBefore(nodes[first].seq)) return null;
+  return { start: nodes[first].seq, end: nodes[keep - 1].seq };
+}
+
+export function createPolicy(config, deps) {
+  const retried = new WeakMap();
+  async function compactOnce(agent, signal) {
+    signal.throwIfAborted();
+    const before = deps.read(agent.session);
+    const range = selectRange(before, config.retainAssistantMessages,
+      seq => deps.balancedBefore(agent.session, seq), seq => deps.balancedAfter(agent.session, seq));
+    if (!range) throw new Error('turn compaction: no safe range; refusing to send an over-limit request');
+    await deps.compact(range.start, range.end, agent, signal);
+    signal.throwIfAborted();
+    const after = deps.read(agent.session);
+    if (after.filter(n => n.kind === 'assistant/message').length >= before.filter(n => n.kind === 'assistant/message').length) throw new Error('turn compaction: no durable reduction was committed');
+  }
+  async function compact(agent, signal) {
+    for (let attempts = 0; attempts < 32; attempts++) {
+      await compactOnce(agent, signal);
+      if (deps.read(agent.session).filter(n => n.kind === 'assistant/message').length <= config.retainAssistantMessages) return;
+    }
+    throw new Error('turn compaction: history exceeds the bounded recovery budget');
+  }
+  return {
+    async preStep(payload, next) {
+      const { agent, modelSelection, signal } = payload;
+      signal.throwIfAborted();
+      if (config.routes.some(r => r.provider === modelSelection.provider && r.model === modelSelection.model)) {
+        const replies = deps.read(agent.session).filter(n => n.kind === 'assistant/message').length;
+        if (replies >= config.maxAssistantMessages) await compact(agent, signal);
+      }
+      return next();
+    },
+    async requestError(payload, next) {
+      const { agent, failure, signal, turn, step } = payload;
+      const marker = `${turn}:${step}`;
+      const isLimit = /session_turn_limit_exceeded|This conversation has reached \d+ model turns|当前会话模型已回复\s*\d+\s*轮/i.test(`${failure.code ?? ''} ${failure.message ?? ''}`);
+      const route = deps.route?.(agent, payload.provider);
+      if (!route || !config.routes.some(r => r.provider === route.provider && r.model === route.model)
+        || !isLimit || signal.aborted || retried.get(agent) === marker) return next();
+      retried.set(agent, marker);
+      try {
+        await compact(agent, signal);
+        return { kind: 'retry' };
+      } catch (error) {
+        signal.throwIfAborted();
+        deps.warn?.(`turn-limit recovery failed; preserving original error: ${error.message}`);
+        return next();
+      }
+    },
+  };
+}

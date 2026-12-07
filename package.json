@@ -1,0 +1,18 @@
+{
+  "name": "magpie-turn-compaction",
+  "version": "0.1.0",
+  "description": "Experimental model-generated summaries for long plain-text Magpie Chat histories; includes a separate DSH native plugin.",
+  "type": "module",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/Juptu/dsh-turn-compaction.git" },
+  "keywords": ["magpie-plugin", "opencode", "opencode-plugin", "compaction", "summarization"],
+  "files": ["hooks.mjs", "dsh", "icon.svg", "README.md", "LICENSE", "CHANGELOG.md"],
+  "scripts": { "test": "node --test test/*.test.mjs dsh/test/policy.test.mjs" },
+  "magpie": {
+    "name": "Turn Compaction (Experimental)",
+    "summary": { "en": "Opt-in model summaries for plain-text Chat histories. Not a turn-quota guarantee.", "zh": "显式启用的纯文本历史模型摘要；不保证解除上游轮数限制。" },
+    "icon": "https://raw.githubusercontent.com/Juptu/dsh-turn-compaction/main/icon.svg",
+    "hooks": "./hooks.mjs",
+    "options": { "enabled": false, "models": [], "summaryBaseUrl": "", "summaryModel": "", "apiKeyEnv": "", "directSummaryEndpoint": false, "gatewayTimeoutMs": 30000 }
+  }
+}
