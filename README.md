@@ -1,6 +1,8 @@
-# Turn Compaction · 双宿主公开实验版
+# 星驰公益站轮数压缩 · 双宿主公开实验版
 
-**v0.1.0 · MIT · Juptu · 未发布到 npm。** 仓库：[Juptu/dsh-turn-compaction](https://github.com/Juptu/dsh-turn-compaction)。这是社区实验项目，不是 DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+**v0.1.0 · MIT · Juptu · 未发布到 npm。** 仓库：[Juptu/dsh-turn-compaction](https://github.com/Juptu/dsh-turn-compaction)。这是社区实验项目，不是星驰公益站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+
+**针对星驰公益站的长任务场景**：为其 `session_turn_limit_exceeded` 会话轮数上限错误设计，通过模型摘要缩短发送给上游的历史。启用后的默认策略为 **95 次 assistant 回复触发、保留最近 12 次回复**；喜鹊入口默认关闭，须先完成显式配置。**不修改公益站账号配额，不保证解除服务端轮数限制，也未验证真实星驰超过 100 轮。** 其他服务商的兼容性不作承诺。
 
 同一个仓库提供两个**不同机制**的入口。编程、工具调用和长任务用户优先使用 **DSH 原生子包**，不要在同一路径叠加两层压缩。
 
