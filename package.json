@@ -1,7 +1,7 @@
 {
   "name": "magpie-turn-compaction",
-  "version": "0.1.0",
-  "description": "Experimental turn compaction for the Xingchi public-service gateway: model summaries for plain-text Magpie Chat histories, plus a separate DSH native plugin.",
+  "version": "0.1.1",
+  "description": "xingchi·API站轮数压缩 — experimental model summaries for the Xingchi API site: plain-text Magpie Chat histories plus a separate DSH native plugin.",
   "type": "module",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/Juptu/dsh-turn-compaction.git" },
@@ -9,8 +9,8 @@
   "files": ["hooks.mjs", "dsh", "icon.svg", "README.md", "LICENSE", "CHANGELOG.md"],
   "scripts": { "test": "node --test test/*.test.mjs dsh/test/policy.test.mjs" },
   "magpie": {
-    "name": "星驰公益站轮数压缩（实验版）",
-    "summary": { "en": "For the Xingchi public-service gateway's turn-limit scenario: opt-in plain-text summaries, no quota guarantee.", "zh": "针对星驰公益站轮数限制场景的纯文本历史摘要；实验版，默认关闭，不保证解除限制。" },
+    "name": "xingchi·API站轮数压缩",
+    "summary": { "en": "Experimental turn compaction for the Xingchi API site: opt-in plain-text summaries, no quota guarantee.", "zh": "针对 xingchi·API站轮数限制场景的纯文本历史摘要；实验版，默认关闭，不保证解除限制。" },
     "icon": "https://raw.githubusercontent.com/Juptu/dsh-turn-compaction/main/icon.svg",
     "hooks": "./hooks.mjs",
     "options": { "enabled": false, "models": [], "summaryBaseUrl": "", "summaryModel": "", "apiKeyEnv": "", "directSummaryEndpoint": false, "gatewayTimeoutMs": 30000 }

@@ -1,6 +1,6 @@
-# DSH 原生长任务轮数压缩
+# xingchi·API站轮数压缩 · DSH 原生入口
 
-`@juptu/dsh-turn-compaction` **v0.1.0 · MIT · 公开实验版**。本目录是独立 DSH bundle；仓库根目录是另一个宿主 Magpie 的请求 Hook 包，不能代替本包安装。
+`@juptu/dsh-turn-compaction` **v0.1.1 · MIT · 公开实验版**。本目录是独立 DSH bundle；仓库根目录是另一个宿主 Magpie 的请求 Hook 包，不能代替本包安装。
 
 ## 安装本子包，不是根包
 

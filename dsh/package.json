@@ -1,10 +1,10 @@
 {
   "name": "@juptu/dsh-turn-compaction",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/Juptu/dsh-turn-compaction.git", "directory": "dsh" },
-  "description": "Experimental native DSH turn-budget compaction with persisted summaries and complete tool pairs.",
+  "description": "xingchi·API站轮数压缩 — experimental native DSH turn compaction with persisted summaries and complete tool pairs.",
   "type": "module",
   "exports": { ".": "./host.mjs", "./package.json": "./package.json", "./locale/*.json": "./locale/*.json", "./icon": "./icon.svg" },
   "files": ["host.mjs", "index.mjs", "policy.mjs", "cordis.patch.yml", "locale", "icon.svg", "README.md", "LICENSE"],
