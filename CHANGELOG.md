@@ -1,10 +1,15 @@
 # Changelog
 
+## 0.1.2 — GitHub 仓库更名
+
+- GitHub 仓库由 `Juptu/dsh-turn-compaction` 更名为 `Juptu/xingchi-turn-compaction`，统一 MagPie 与 DSH 的项目入口说明。
+- 保持 MagPie 根包名 `magpie-turn-compaction` 和既有 DSH 子包 ID `@juptu/dsh-turn-compaction` 不变，降低升级对现有安装的影响。
+- 根包与 DSH 子包版本同步升至 `0.1.2`；摘要默认关闭，星驰配额与真实 >100 轮续接仍无保证。
+
 ## 0.1.1 — 名称与说明同步
 
 - 展示名称统一为 **xingchi·API站轮数压缩**，同步 Magpie 名称/中英文简介、DSH 本地化标题及仓库说明。
 - 保留实验版、默认关闭及不保证解除服务端限制的说明；压缩逻辑、默认阈值和安装标识不变。
-- 根包与 DSH 子包版本同步至 `0.1.1`；GitHub 仓库地址和安装命令不变。
 
 ## 0.1.0 — 公开实验版
 
