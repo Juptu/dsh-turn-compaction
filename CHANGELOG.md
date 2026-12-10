@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 — MagPie 中文发现元数据
+
+- 将 MagPie GitHub 非官方发现卡片名称改为“喜鹊星驰长任务压缩”，中英文简介明确长任务、百轮历史压缩和实验边界。
+- 补充 MagPie、Xingchi、long-task 等发现关键词及中文检索词；根包仍为 `magpie-turn-compaction`，不改变安装 spec。
+- 不发布 npm，不声称绕过或解除星驰服务端轮数限制。
+
 ## 0.1.2 — GitHub 仓库更名
 
 - GitHub 仓库由 `Juptu/dsh-turn-compaction` 更名为 `Juptu/xingchi-turn-compaction`，统一 MagPie 与 DSH 的项目入口说明。
